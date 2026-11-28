@@ -45,7 +45,7 @@ Ideas collected from outside suggestions, not from Sims; each has a status showi
 | 12 | Symmetry constraint (mirror left/right leg weights) | Gives a smaller search space and is biologically motivated. | Not started. Test it as an ablation. |
 | 13 | Push recovery (random impulse mid-run) | Separates walking from robust walking. | Not started. |
 | 14 | Curriculum: flat → hills → complex | Introduces difficulty step by step. | Not started (training courses are random from the start). |
-| 15 | PPO baseline on the same body | Compares evolution against standard RL. | Not started. A Gymnasium wrapper already exists (`src/gym_env.py`), so stable-baselines3 PPO can use the same Pymunk body without MuJoCo. |
+| 15 | PPO baseline on the same body | Compares evolution against standard RL. | Done: `src/rl/` runs PPO on the same 15→16→4 tanh brain and exports back to CreatureBrain weights. Run `experiments/exp6_ppo.json`. |
 | 16 | Domain randomization (friction, mass, joint damping) | Makes the walker robust to physics differences (sim-to-real). | Partly exists: training randomizes friction ×0.9–1.1 and starting pose. Mass and damping not randomized; ranges are narrow. |
 | 17 | Recurrent brain (LSTM/GRU) | Memory lets the gait adapt instead of following a fixed clock. | Not started. |
 
