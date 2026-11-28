@@ -94,7 +94,6 @@ class CreatureEnv:
         self.create_ground()
         self.create_creature()
         self.steps = 0
-        self.reached = False
 
     def create_ground(self):
         self.ground_shapes = add_terrain(self.space, self.terrain)
@@ -156,7 +155,7 @@ class CreatureEnv:
         moment = pymunk.moment_for_box(leg_mass, (leg_width, seg))
         for anchor in self.anchors:
             bodies = []
-            for k in range(2): # making 2 since front and back 
+            for k in range(2): # making 2 since front and back
                 b = pymunk.Body(leg_mass, moment)
                 b.position = (
                     self.torso.position.x + anchor[0], # leg
@@ -236,19 +235,6 @@ class CreatureEnv:
         self.torso.angle = 0.0
         self.torso.velocity = (0.0, 0.0)
         self.torso.angular_velocity = 0.0
-        for i, (leg, anchor) in enumerate(zip(self.legs, self.anchors)):
-            leg.position = (
-                400 + anchor[0],
-                450 + anchor[1] + self.leg_length / 2,
-            )
-            leg.angle = 0.0
-            if pose_noise is not None:
-                th = float(pose_noise[i])
-                h = self.leg_length / 2
-                leg.position = (400 + anchor[0] - h * math.sin(th), 450 + anchor[1] + h * math.cos(th))
-                leg.angle = th
-            leg.velocity = (0.0, 0.0)
-            leg.angular_velocity = 0.0
         if self.knees:
             h = self.seg_length / 2
             knee = -math.radians(30) if self.spot else 0.0
@@ -268,6 +254,20 @@ class CreatureEnv:
                 for b in (leg, shin):
                     b.velocity = (0.0, 0.0)
                     b.angular_velocity = 0.0
+        else:
+            for i, (leg, anchor) in enumerate(zip(self.legs, self.anchors)):
+                leg.position = (
+                    400 + anchor[0],
+                    450 + anchor[1] + self.leg_length / 2,
+                )
+                leg.angle = 0.0
+                if pose_noise is not None:
+                    th = float(pose_noise[i])
+                    h = self.leg_length / 2
+                    leg.position = (400 + anchor[0] - h * math.sin(th), 450 + anchor[1] + h * math.cos(th))
+                    leg.angle = th
+                leg.velocity = (0.0, 0.0)
+                leg.angular_velocity = 0.0
         for motor in self.motors:
             motor.rate = 0.0
         self.steps = 0
@@ -281,7 +281,7 @@ class CreatureEnv:
     def step(self, actions):
         for i, (motor, action) in enumerate(zip(self.motors, actions)):
             motor.rate = float(action) * (-10.0 if self.knees and i >= 4 else 10.0)
-            #tipi tipi tapa tapa tupi tupi 
+            #tipi tipi tapa tapa tupi tupi
         old_x = self.torso.position.x
         for _ in range(self.substeps):
             self.space.step(3 / 60.0 / self.substeps)
@@ -304,7 +304,7 @@ class CreatureEnv:
         torso_bottom = self.torso.position.y + 30.0 * abs(math.sin(torso_angle)) + 10.0 * abs(math.cos(torso_angle))
         if self.terrain.legacy:
             ground, deep = 495.0, 520.0
-        else:  
+        else:
             top = self.terrain.ground_top(self.torso.position.x)
             ground = top if top is not None else -math.inf
             deep = ground + 25.0
@@ -317,14 +317,12 @@ class CreatureEnv:
         if self.fitness_mode in ["ground_termination", "touch_ground"] and body_touched_ground:
             reward -= 100.0
         if self.guards:
-            pass  
+            pass
         elif abs(self.torso.velocity.x) < 2.0 and self.steps > 45:
             self.still_steps += 1
             reward -= 0.1
         else:
             self.still_steps = 0
-        if self.reached == True:
-            reward += 1000
         if self.fall_rule == "penalty":
             if body_touched_ground:
                 reward -= 2.0
@@ -344,7 +342,7 @@ class CreatureEnv:
             reward -= self.fall_penalty
         done = timed_out or fallen or stuck
         return state, reward, done, fallen
-        
+
 
     def get_state(self):
         torso_angle = self.torso.angle
