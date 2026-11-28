@@ -2,11 +2,14 @@
 
 ## Workspace Directory Structure
 
-- **`src/`**: Core python modules (`environment.py`, `evolution.py`, `model.py`).
+- **`src/`**: Core 2D python modules (`environment.py`, `evolution.py`, `model.py`, `gym_env.py`, `research/`).
+- **`mjx/`**: Standalone 3D MuJoCo MJX GPU quickstart (`README.md`, `smoke.py`).
+- **`notebooks/`**: Jupyter & Colab notebooks (`playground.ipynb`, `colab_optimizers.ipynb`, `colab_mjx.ipynb`).
+- **`scripts/`**: Experiment runner, analysis, plotting, and replay recording CLI scripts.
 - **`data/models/`**: Saved NumPy model checkpoints (`best_model.npz`, `top_0.npz` ... `top_4.npz`).
 - **`data/logs/`**: Training logs and metrics (`history.csv`, `evolution.log`).
 - **`web/`**: Dashboard template (`web/templates/index.html`) and recorded replays (`web/static/replays/`).
-- **`tests/`**: Pytest test suite (`test_environment.py`).
+- **`tests/`**: Pytest test suite.
 - **`docs/`**: Study guide, `STRATEGY.md`, plans, research notes, and README media (`docs/media/`).
 
 ## Model & File Location Rules

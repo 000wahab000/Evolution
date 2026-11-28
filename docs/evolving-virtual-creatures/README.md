@@ -45,7 +45,7 @@ Ideas collected from outside suggestions, not from Sims; each has a status showi
 | 12 | Symmetry constraint (mirror left/right leg weights) | Gives a smaller search space and is biologically motivated. | Not started. Test it as an ablation. |
 | 13 | Push recovery (random impulse mid-run) | Separates walking from robust walking. | Not started. |
 | 14 | Curriculum: flat → hills → complex | Introduces difficulty step by step. | Not started (training courses are random from the start). |
-| 15 | PPO baseline on the same body | Compares evolution against standard RL. | Done: `src/rl/` runs PPO on the same 15→16→4 tanh brain and exports back to CreatureBrain weights. Run `experiments/exp6_ppo.json`. |
+| 15 | PPO baseline on the same body | Compares evolution against standard RL. | Archived on `ppo-baseline` / `archive/ppo-baseline` (CPU SB3 stalled at ~6+ h/seed; replaced by GPU MJX track). |
 | 16 | Domain randomization (friction, mass, joint damping) | Makes the walker robust to physics differences (sim-to-real). | Partly exists: training randomizes friction ×0.9–1.1 and starting pose. Mass and damping not randomized; ranges are narrow. |
 | 17 | Recurrent brain (LSTM/GRU) | Memory lets the gait adapt instead of following a fixed clock. | Not started. |
 
@@ -54,7 +54,7 @@ Ideas collected from outside suggestions, not from Sims; each has a status showi
 | # | Idea | Why | Status in Evolution-1 |
 |---|------|-----|-----------------------|
 | 18 | Body co-design (evolve leg lengths and mass with the brain) | It is Sims' core idea and an active research direction. | Listed as a later idea in the roadmap above (Sims sec. 2). |
-| 19 | MuJoCo 3D port | Gives a real 3D quadruped. | Not started; long-term. |
+| 19 | MuJoCo 3D track | Gives a real 3D quadruped on GPU. | Standalone quickstart in `mjx/` + `notebooks/colab_mjx.ipynb` (`playground==0.2.0` + Brax PPO). |
 | 20 | One-page tech report (PDF) | A short write-up of method, ablations, results and limits. | The per-step `abstract.md` / `results.md` files are the raw material. |
 | 21 | Sim-to-real section | Explains how the controller could run on a real robot. | Not started; one README paragraph is enough. |
 
