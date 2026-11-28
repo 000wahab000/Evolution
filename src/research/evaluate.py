@@ -94,11 +94,12 @@ def shuffle_perm(cfg):
     return make_rng(cfg.seed, "shuffle").permutation(30).tolist() if cfg.brain_input == "shuffled" else None
 
 
-def make_env(cfg, scenario, substeps=1, fall_penalty=0.0, max_steps=600):
+def make_env(cfg, scenario, substeps=1, fall_penalty=0.0, max_steps=None):
     return CreatureEnv(terrain=scenario.terrain.scaled_friction(scenario.friction_scale),
                        cpg_mode=cfg.brain_input, cpg_rng=make_rng(scenario.cpg_seed, "cpg"),
                        cpg_perm=shuffle_perm(cfg), substeps=substeps, knees=cfg.knees,
-                       fall_rule=cfg.fall_rule, guards=cfg.guards, max_steps=max_steps,
+                       fall_rule=cfg.fall_rule, guards=cfg.guards,
+                       max_steps=cfg.max_steps if max_steps is None else max_steps,
                        fall_penalty=fall_penalty)
 
 

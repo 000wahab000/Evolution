@@ -8,11 +8,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "colab_mjx.ipynb"
 REQUIRED_TOKENS = ("MUJOCO_GL", "playground==0.2.0", "Go1JoystickFlatTerrain", "brax")
-GPU_PACKAGES = ("jax", "mujoco", "mujoco_mjx", "mujoco_playground", "brax")
+GPU_PACKAGES = ("jax", "mujoco", "mujoco.mjx", "mujoco_playground", "brax")
 
 
-def check_notebook(notebook_path: Path = NOTEBOOK_PATH) -> tuple[bool, str]:
+def check_notebook(notebook_path: Path | None = None) -> tuple[bool, str]:
     """Validate that colab_mjx.ipynb is readable nbformat JSON with required setup tokens."""
+    notebook_path = NOTEBOOK_PATH if notebook_path is None else notebook_path
     if not notebook_path.exists():
         return False, f"Missing notebook: {notebook_path}"
     try:
@@ -34,9 +35,17 @@ def check_notebook(notebook_path: Path = NOTEBOOK_PATH) -> tuple[bool, str]:
     return True, f"Notebook OK ({len(cells)} cells)"
 
 
+def _find_module_safe(name: str) -> bool:
+    """Return True if a module (including dotted submodules) can be found without raising."""
+    top = name.split(".", 1)[0]
+    if importlib.util.find_spec(top) is None:
+        return False
+    return importlib.util.find_spec(name) is not None
+
+
 def installed_gpu_packages() -> dict[str, bool]:
     """Return availability of optional 3D GPU/MJX packages without importing them."""
-    return {pkg: importlib.util.find_spec(pkg) is not None for pkg in GPU_PACKAGES}
+    return {pkg: _find_module_safe(pkg) for pkg in GPU_PACKAGES}
 
 
 def run_live_smoke() -> int:
@@ -52,11 +61,14 @@ def run_live_smoke() -> int:
         return 1
 
     import jax
+    import jax.numpy as jnp
     from mujoco_playground import registry
 
     env = registry.load("Go1JoystickFlatTerrain")
     state = env.reset(jax.random.PRNGKey(0))
-    print("Go1JoystickFlatTerrain ready; obs shape:", state.obs.shape)
+    obs_shape = state.obs.shape if hasattr(state.obs, "shape") else {k: v.shape for k, v in state.obs.items()}
+    next_state = env.step(state, jnp.zeros(env.action_size))
+    print("Go1JoystickFlatTerrain ready; obs shape:", obs_shape, "| reward:", float(next_state.reward))
     return 0
 
 

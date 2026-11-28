@@ -149,23 +149,31 @@ def get_training_status():
 @app.route("/api/training/start", methods=["POST"])
 def start_training():
     global training_thread, training_state
-    if not training_state["training_enabled"]:
-        return jsonify({"message": "Training is disabled on this server"}), 403
-    if training_state["is_training"]:
-        return jsonify({"message": "Training already in progress"}), 400
+    with training_lock:
+        if not training_state["training_enabled"]:
+            return jsonify({"message": "Training is disabled on this server"}), 403
+        if training_state["is_training"]:
+            return jsonify({"message": "Training already in progress"}), 400
+        if training_thread is not None and training_thread.is_alive():
+            return jsonify({"message": "Previous training run still stopping"}), 409
 
-    data = request.get_json() or {}
-    training_state["total_generations"] = int(data.get("generations", 50))
-    training_state["population_size"] = int(data.get("pop_size", 50))
-    training_state["mutation_rate"] = float(data.get("mutation_rate", 0.15))
-    training_state["fitness_mode"] = str(data.get("fitness_mode", "baseline"))
-    training_state["is_training"] = True
-    training_state["paused"] = False
-    training_state["error"] = None
+        data = request.get_json() or {}
+        pop_size = int(data.get("pop_size", 50))
+        total_gens = int(data.get("generations", 50))
+        if pop_size < 1 or total_gens < 1:
+            return jsonify({"message": "generations and pop_size must be >= 1"}), 400
 
-    training_thread = threading.Thread(target=run_training_loop, daemon=True)
-    training_thread.start()
-    return jsonify({"message": "Training started", "state": training_state})
+        training_state["total_generations"] = total_gens
+        training_state["population_size"] = pop_size
+        training_state["mutation_rate"] = float(data.get("mutation_rate", 0.15))
+        training_state["fitness_mode"] = str(data.get("fitness_mode", "baseline"))
+        training_state["is_training"] = True
+        training_state["paused"] = False
+        training_state["error"] = None
+
+        training_thread = threading.Thread(target=run_training_loop, daemon=True)
+        training_thread.start()
+        return jsonify({"message": "Training started", "state": training_state})
 
 
 @app.route("/api/training/pause", methods=["POST"])

@@ -79,6 +79,11 @@ def train_generations(
     on_generation=None,
 ):
     """Run the 2D GA generation loop with checkpointing and CSV history logging."""
+    if pop_size < 1:
+        raise ValueError(f"pop_size must be >= 1, got {pop_size}")
+    if history_mode not in ("truncate", "append_if_missing"):
+        raise ValueError(f"Unknown history_mode: {history_mode!r}")
+
     os.makedirs(MODELS_DIR, exist_ok=True)
     os.makedirs(LOGS_DIR, exist_ok=True)
 
@@ -105,7 +110,7 @@ def train_generations(
             worst_fit = float(np.min(fitnesses))
 
             param_matrix = np.stack([np.concatenate([p.ravel() for p in m.parameters()]) for m in population.models])
-            diversity = float(param_matrix.std(axis=0, ddof=1).mean())  # sample std keeps Diversity_Score comparable
+            diversity = float(param_matrix.std(axis=0, ddof=1).mean()) if len(population.models) > 1 else 0.0
 
             if save_best_always or best_fit > best_overall_fitness:
                 best_overall_fitness = max(best_overall_fitness, best_fit)
