@@ -1,9 +1,11 @@
+import numpy as np
 import pytest
 
 gymnasium = pytest.importorskip("gymnasium")
 from gymnasium.utils.env_checker import check_env  # noqa: E402
 
 import src  # noqa: E402,F401  (registers the env)
+from src.gym_env import QuadrupedGymEnv  # noqa: E402
 
 
 def test_check_env():
@@ -22,9 +24,6 @@ def test_random_rollout():
 
 
 def test_gym_env_splits_terminated_and_truncated():
-    import numpy as np
-    from src.gym_env import QuadrupedGymEnv
-
     env = QuadrupedGymEnv(max_episode_steps=3)
     obs, _ = env.reset(seed=0)
     assert obs.shape == (15,)
@@ -36,9 +35,6 @@ def test_gym_env_splits_terminated_and_truncated():
 
 
 def test_gym_env_terminates_on_fall_with_penalty():
-    import numpy as np
-    from src.gym_env import QuadrupedGymEnv
-
     env = QuadrupedGymEnv(max_episode_steps=10, fall_penalty=100.0)
     env.reset(seed=0)
     env.env.torso.angle = 2.0

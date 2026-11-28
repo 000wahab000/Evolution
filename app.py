@@ -1,23 +1,19 @@
 import csv
 import json
-import multiprocessing
 import os
 import threading
 import time
 
-import numpy as np
 from flask import Flask, Response, jsonify, render_template, request, send_from_directory
 
 from src.environment import CreatureEnv
-from src.evolution import Population
+from src.evolution import train_generations
 from src.model import CreatureBrain
 from src.utils import (
     LOGS_DIR,
     MODELS_DIR,
-    atomic_save,
     load_state_dict_file,
     load_universal_best_meta,
-    save_universal_best,
 )
 
 app = Flask(__name__, template_folder="web/templates", static_folder="web/static")
@@ -47,86 +43,35 @@ training_thread = None
 def run_training_loop():
     global training_state
     try:
-        os.makedirs(MODELS_DIR, exist_ok=True)
-        os.makedirs(LOGS_DIR, exist_ok=True)
+        def _before_generation(gen, population):
+            while training_state["paused"] and training_state["is_training"]:
+                time.sleep(0.5)
+            if not training_state["is_training"]:
+                return False
+            training_state["current_generation"] = gen + 1
+            population.mutation_rate = training_state["mutation_rate"]
+            return True
 
-        history_path = os.path.join(LOGS_DIR, "history.csv")
-        if not os.path.exists(history_path):
-            with open(history_path, "w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                writer.writerow(
-                    ["Generation", "Best_Fitness", "Average_Fitness", "Worst_Fitness", "Diversity_Score"]
-                )
+        def _on_generation(stats):
+            training_state["best_fitness"] = stats["best_fitness"]
+            training_state["avg_fitness"] = stats["avg_fitness"]
+            training_state["diversity_score"] = stats["diversity"]
+            time.sleep(0.01)
 
-        pop = Population(
-            CreatureBrain,
+        train_generations(
+            generations=training_state["total_generations"],
             pop_size=training_state["population_size"],
+            fitness_mode=training_state["fitness_mode"],
             mutation_rate=training_state["mutation_rate"],
+            workers=int(training_state.get("workers", 4)),
+            history_mode="append_if_missing",
+            gen_index_base=1,
+            round_history=True,
+            save_best_always=True,
+            reload_universal_meta=True,
+            before_generation=_before_generation,
+            on_generation=_on_generation,
         )
-
-        workers = int(training_state.get("workers", 4))
-        pool = multiprocessing.Pool(processes=workers) if workers > 1 else None
-
-        try:
-            for gen in range(training_state["total_generations"]):
-                while training_state["paused"] and training_state["is_training"]:
-                    time.sleep(0.5)
-
-                if not training_state["is_training"]:
-                    break
-
-                training_state["current_generation"] = gen + 1
-                pop.mutation_rate = training_state["mutation_rate"]
-
-                # Evaluate population across pool
-                pop.evaluate(fitness_mode=training_state["fitness_mode"], pool=pool)
-
-                gen_best_fitness = max(pop.fitnesses)
-                gen_best_idx = pop.fitnesses.index(gen_best_fitness)
-                avg_fit = float(np.mean(pop.fitnesses))
-                worst_fit = float(np.min(pop.fitnesses))
-
-                param_matrix = np.stack([np.concatenate([p.ravel() for p in m.parameters()]) for m in pop.models])
-                diversity = float(param_matrix.std(axis=0, ddof=1).mean())  # sample std keeps Diversity_Score comparable with older logs
-
-                training_state["best_fitness"] = float(gen_best_fitness)
-                training_state["avg_fitness"] = avg_fit
-                training_state["diversity_score"] = diversity
-
-                # Save session best
-                atomic_save(pop.models[gen_best_idx].state_dict(), os.path.join(MODELS_DIR, "best_model.npz"))
-
-                # Save top 5
-                sorted_indices = np.argsort(pop.fitnesses)[::-1]
-                for idx_rank in range(min(5, len(pop.models))):
-                    atomic_save(
-                        pop.models[sorted_indices[idx_rank]].state_dict(),
-                        os.path.join(MODELS_DIR, f"top_{idx_rank}.npz"),
-                    )
-
-                # Universal record update
-                current_univ = float(load_universal_best_meta().get("best_fitness", -float("inf")))
-                if gen_best_fitness > current_univ:
-                    save_universal_best(
-                        model=pop.models[gen_best_idx],
-                        fitness=gen_best_fitness,
-                        generation=gen + 1,
-                        fitness_mode=training_state["fitness_mode"],
-                        pop_size=training_state["population_size"],
-                        mutation_rate=training_state["mutation_rate"],
-                    )
-
-                with open(history_path, "a", newline="", encoding="utf-8") as f:
-                    writer = csv.writer(f)
-                    writer.writerow([gen + 1, round(gen_best_fitness, 2), round(avg_fit, 2), round(worst_fit, 2), round(diversity, 4)])
-
-                pop.evolve()
-                time.sleep(0.01)
-        finally:
-            if pool is not None:
-                pool.close()
-                pool.join()
-
     except Exception as e:
         training_state["error"] = str(e)
     finally:

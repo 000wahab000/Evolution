@@ -9,6 +9,8 @@ import math
 
 import numpy as np
 
+from src.evolution import crossover_arrays, evolve_generation, mutate_arrays
+
 
 class GAOptimizer:
     """Population.evolve's operators and hyperparameters on an injected rng (not bit-equal to
@@ -28,24 +30,33 @@ class GAOptimizer:
         return self.pop[0].copy()  # after tell(): the best genome of the last generation
 
     def _mutate(self, g):
-        mask = self.rng.random(self.dim) < self.rate
-        return g + mask * self.rng.standard_normal(self.dim) * self.scale
+        child = g.copy()
+        mutate_arrays((child,), self.rate, self.scale, lambda *s: self.rng.random(s[0]), lambda *s: self.rng.standard_normal(s[0]))
+        return child
+
+    def _crossover_mutate(self, p1, p2):
+        child = p1.copy()
+        crossover_arrays((child,), (p2,), lambda *s: self.rng.random(s[0]))
+        mutate_arrays((child,), self.rate, self.scale, lambda *s: self.rng.random(s[0]), lambda *s: self.rng.standard_normal(s[0]))
+        return child
 
     def tell(self, fitnesses):
-        order = np.argsort(fitnesses)[::-1]
-        elites = [self.pop[i] for i in order[:self.elites]]
-        new = [e.copy() for e in elites]
-        while len(new) < len(self.pop):
-            if self.rng.random() < self.mutate_only:
-                new.append(self._mutate(elites[self.rng.integers(len(elites))]))
-            else:
-                if len(elites) >= 2:
-                    i, j = self.rng.choice(len(elites), 2, replace=False)
-                else:
-                    i = j = 0
-                mask = self.rng.random(self.dim) < 0.5
-                new.append(self._mutate(np.where(mask, elites[i], elites[j])))
-        self.pop = new
+        def pick_pair(pool):
+            i, j = self.rng.choice(len(pool), 2, replace=False)
+            return pool[i], pool[j]
+
+        self.pop = evolve_generation(
+            self.pop,
+            fitnesses,
+            elites=self.elites,
+            mutate_only=self.mutate_only,
+            clone_fn=lambda e: e.copy(),
+            mutate_fn=self._mutate,
+            crossover_fn=self._crossover_mutate,
+            uniform_fn=self.rng.random,
+            choice_fn=lambda pool: pool[self.rng.integers(len(pool))],
+            pair_fn=pick_pair,
+        )
 
 
 class CMAESOptimizer:
