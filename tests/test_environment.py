@@ -70,3 +70,29 @@ def test_ground_termination_on_body_touch():
     assert fallen is True
     assert reward < -50.0  # Includes ground termination penalty
 
+
+def test_time_limit_is_truncation_not_termination():
+    import numpy as np
+
+    env = CreatureEnv(max_steps=3, fall_penalty=0.0)
+    env.reset()
+    for _ in range(3):
+        _, _, done, fallen = env.step(np.zeros(4, dtype=np.float32))
+    assert done and env.truncated and not fallen
+
+
+def test_fall_penalty_is_returned_by_the_env():
+    import numpy as np
+
+    penalized = CreatureEnv(max_steps=10, fall_penalty=100.0)
+    plain = CreatureEnv(max_steps=10, fall_penalty=0.0)
+    for env in (penalized, plain):
+        env.reset()
+        env.torso.angle = 2.0  # > the 1.2 rad fall threshold
+    _, r_pen, done_pen, fallen_pen = penalized.step(np.zeros(4, dtype=np.float32))
+    _, r_plain, done_plain, fallen_plain = plain.step(np.zeros(4, dtype=np.float32))
+    assert fallen_pen and fallen_plain and done_pen and done_plain
+    assert r_plain > -10.0
+    assert r_pen < -90.0
+    assert abs((r_plain - r_pen) - 100.0) < 1e-6
+

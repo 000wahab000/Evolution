@@ -19,7 +19,7 @@ A lightweight, zero-bloat 2D physics evolutionary laboratory combining Central P
 
 ## Boundaries
 
-- No heavy, slow deep RL training frameworks (e.g. PyTorch RL / Ray / Stable-Baselines) when lightweight genetic algorithms and CPGs solve the gait efficiently.
+- Keep the 2D core free of heavy deep-RL frameworks (PyTorch RL / Ray / Stable-Baselines) when lightweight genetic algorithms, ES, and CPGs solve the gait efficiently; isolate 3D GPU RL experiments cleanly in `mjx/` and `notebooks/colab_mjx.ipynb`.
 - No AI-slop anti-patterns (redundant type casting, `copy.deepcopy` on neural models, scalar NumPy trig inside high-frequency physics steps). Core simulation enforces zero-allocation loops and closed-form math.
 - No generic AI-slop UI aesthetics (glowing purple gradients, aurora blobs, blurred drop-shadow cards). Interface remains industrial, high-contrast, brutalist, and data-dense.
 

@@ -1,7 +1,5 @@
 import argparse
-import csv
 import logging
-import multiprocessing
 import os
 import random
 import time
@@ -9,105 +7,52 @@ import time
 import numpy as np
 
 from src.environment import CreatureEnv
-from src.evolution import Population
+from src.evolution import train_generations
 from src.model import CreatureBrain
 from src.utils import (
     LOGS_DIR,
     MODELS_DIR,
     UNIVERSAL_BEST_PATH,
-    atomic_save,
     load_state_dict_file,
     load_universal_best_meta,
-    save_universal_best,
 )
 
 
 def train(generations=100, pop_size=50, fitness_mode="baseline", mutation_rate=0.15, workers=None):
-    os.makedirs(MODELS_DIR, exist_ok=True)
-    os.makedirs(LOGS_DIR, exist_ok=True)
-
     if workers is None:
         workers = os.cpu_count() or 4
 
     meta = load_universal_best_meta()
-    universal_best_fitness = float(meta.get("best_fitness", -float("inf")))
-    univ_info = f"{universal_best_fitness:.2f}" if universal_best_fitness != -float("inf") else "None"
+    prev_univ = float(meta.get("best_fitness", -float("inf")))
+    univ_info = f"{prev_univ:.2f}" if prev_univ != -float("inf") else "None"
 
     logging.info(
         f"Starting training for {generations} generations with population size {pop_size}, mutation_rate {mutation_rate}, workers {workers}... "
         f"(Universal All-Time Record: {univ_info})"
     )
-    population = Population(CreatureBrain, pop_size=pop_size, mutation_rate=mutation_rate)
 
-    history_path = os.path.join(LOGS_DIR, "history.csv")
-    with open(history_path, "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(
-            ["Generation", "Best_Fitness", "Average_Fitness", "Worst_Fitness", "Diversity_Score"]
+    def _on_generation(stats):
+        if stats["is_new_universal"]:
+            logging.info(
+                f"[UNIVERSAL RECORD] NEW UNIVERSAL ALL-TIME BEST MODEL! Fitness: {stats['best_fitness']:.2f} (Saved to data/models/universal_best.npz)"
+            )
+        logging.info(
+            f"Gen {stats['generation']:3d} | Best: {stats['best_fitness']:7.2f} | Avg: {stats['avg_fitness']:7.2f} | Worst: {stats['worst_fitness']:7.2f} | Div: {stats['diversity']:.4f}"
         )
 
-    best_overall_fitness = -float("inf")
-    best_overall_model = None
-
-    pool = multiprocessing.Pool(processes=workers) if workers > 1 else None
-
-    try:
-        for gen in range(generations):
-            population.evaluate(fitness_mode=fitness_mode, pool=pool)
-
-            gen_best_fitness = max(population.fitnesses)
-            gen_best_idx = population.fitnesses.index(gen_best_fitness)
-
-            # Save session best
-            if gen_best_fitness > best_overall_fitness:
-                best_overall_fitness = gen_best_fitness
-                best_overall_model = population.models[gen_best_idx]
-                atomic_save(best_overall_model.state_dict(), os.path.join(MODELS_DIR, "best_model.npz"))
-
-            # Save universal all-time best
-            if gen_best_fitness > universal_best_fitness:
-                universal_best_fitness = gen_best_fitness
-                save_universal_best(
-                    population.models[gen_best_idx],
-                    gen_best_fitness,
-                    gen,
-                    fitness_mode,
-                    pop_size,
-                    mutation_rate,
-                )
-                logging.info(
-                    f"[UNIVERSAL RECORD] NEW UNIVERSAL ALL-TIME BEST MODEL! Fitness: {gen_best_fitness:.2f} (Saved to data/models/universal_best.npz)"
-                )
-
-            # Save top 5 of the current generation for rendering
-            sorted_indices = np.argsort(population.fitnesses)[::-1]
-            for idx_rank in range(min(5, len(population.models))):
-                atomic_save(
-                    population.models[sorted_indices[idx_rank]].state_dict(),
-                    os.path.join(MODELS_DIR, f"top_{idx_rank}.npz"),
-                )
-
-            fitnesses = np.array(population.fitnesses)
-            best_fit = np.max(fitnesses)
-            avg_fit = np.mean(fitnesses)
-            worst_fit = np.min(fitnesses)
-
-            param_matrix = np.stack([np.concatenate([p.ravel() for p in m.parameters()]) for m in population.models])
-            diversity = float(param_matrix.std(axis=0, ddof=1).mean())  # sample std keeps Diversity_Score comparable with older logs
-
-            logging.info(
-                f"Gen {gen:3d} | Best: {best_fit:7.2f} | Avg: {avg_fit:7.2f} | Worst: {worst_fit:7.2f} | Div: {diversity:.4f}"
-            )
-
-            with open(history_path, "a", newline="") as f:
-                writer = csv.writer(f)
-                writer.writerow([gen, best_fit, avg_fit, worst_fit, diversity])
-
-            population.evolve()
-    finally:
-        if pool is not None:
-            pool.close()
-            pool.join()
+    universal_best_fitness = train_generations(
+        generations=generations,
+        pop_size=pop_size,
+        fitness_mode=fitness_mode,
+        mutation_rate=mutation_rate,
+        workers=workers,
+        history_mode="truncate",
+        gen_index_base=0,
+        round_history=False,
+        save_best_always=False,
+        reload_universal_meta=False,
+        on_generation=_on_generation,
+    )
 
     logging.info(
         f"Training complete. Session best: data/models/best_model.npz | Universal best: data/models/universal_best.npz ({universal_best_fitness:.2f})"

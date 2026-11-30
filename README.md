@@ -2,7 +2,7 @@
 
 A 2D physics lab where creatures learn to walk through evolution, not backprop.
 
-No reinforcement learning frameworks in the default path. No PyTorch Lightning. No 40-package dependency hell. Just a genetic algorithm, a tiny neural net, and Pymunk doing all the heavy lifting. (An optional PPO baseline sits behind `pip install -e .[rl]`, for comparison only.)
+No reinforcement learning frameworks in the 2D core path. No PyTorch Lightning. No 40-package dependency hell. Just a genetic algorithm, a tiny neural net, and Pymunk doing all the heavy lifting (with a separate standalone GPU MuJoCo MJX track in `mjx/` and `notebooks/colab_mjx.ipynb` for 3D RL experiments).
 
 ![Quadruped walking demo](docs/media/walking.gif)
 
@@ -97,47 +97,18 @@ When training is enabled (`TRAINING_ENABLED=1`, the local default), a **Live (se
 
 ---
 
-## MuJoCo track (3D physics)
+## MuJoCo MJX track (standalone 3D GPU)
 
-`mujoco/evolution/` re-runs the same genetic algorithm on [MuJoCo](https://mujoco.org/), a real 3D physics engine. The GA and `CreatureBrain` are imported from `src/` unchanged - the environment only has to provide `reset()` and `step(action) -> (obs, reward, done, fallen)`, so only the physics is new.
+For 3D quadruped RL, Evolution-1 keeps a standalone **MuJoCo MJX / Playground** quickstart beside the 2D core (`mjx/` + `notebooks/colab_mjx.ipynb`), completely decoupled from `src/` and `web/`:
 
-**The dog** (`scripts/mujoco_env.py`, model `models/smoke.xml`):
-- 26 observations: 8 hinge angles, 8 hinge velocities, torso height, torso quaternion (w, x, y, z), torso angular velocity (3), linear velocity x/y. 8 motor outputs, so the brain is 26→16→8 (568 weights).
-- Reward is `2 x forward distance` plus a one-time 1000 bonus for crossing 2 m. An episode ends after 600 steps or when the torso drops below 0.25 m.
-- It also logs each foot's touchdown/liftoff and stance time, so a gait can be inspected instead of just scored.
+- **Zero local mesh dumps or C ports:** Robot assets (`Go1JoystickFlatTerrain` via MuJoCo Menagerie) are fetched on demand inside Google Colab rather than tracked in git.
+- **GPU-native physics + PPO:** Instead of CPU-bound `SubprocVecEnv` rollouts, MJX and Brax compile parallel rollouts directly onto a Colab GPU (`T4`/`L4`).
 
-**Any model** (`scripts/generic_env.py`): joints and actuators are discovered from the MJCF, so a 12-DoF biped (Berkeley Humanoid, the default `models/berkerly model.xml`) or the Spot description in `models/boston_dynamics_spot/` both work. Observations are `2 x n_joints + 10`; `<position>` actuators get a target angle, `<motor>` actuators a torque. Reward is velocity + upright + alive, minus lateral drift and energy, and the episode ends when the torso tips past 0.5 or drops below 60% of home height. Compiled models are cached, since the GA builds a fresh env per genome.
+See [`mjx/README.md`](mjx/README.md) and [`notebooks/colab_mjx.ipynb`](notebooks/colab_mjx.ipynb), or run the CPU-safe check locally:
 
-**C port** (`mujoco/evolution/c/`): headless `ga_train.exe` and `play_best.exe` - same algorithm, same `.npz` weights, no Python at run time. Build and usage: [mujoco/evolution/c/README.md](mujoco/evolution/c/README.md).
-
-### MuJoCo setup
-
-MuJoCo is not in `requirements.txt`. It lives in its own gitignored venv so the core 2D install stays light (built against MuJoCo 4.0):
-
-```powershell
-python -m venv .venv-mujoco
-.venv-mujoco\Scripts\pip install mujoco mujoco-menagerie numpy
+```bash
+python mjx/smoke.py --check
 ```
-
-Run the scripts with that interpreter, from the repo root.
-
-### Train and watch
-
-```powershell
-# evolve the dog: writes results/history.csv + models/best_mujoco.npz
-.venv-mujoco\Scripts\python mujoco\evolution\scripts\ga_train.py --generations 30 --pop 20 --workers 4
-
-# replay the saved brain in the MuJoCo viewer (Esc closes)
-.venv-mujoco\Scripts\python mujoco\evolution\scripts\play_best.py
-
-# same for any MJCF with a free joint + actuators
-.venv-mujoco\Scripts\python mujoco\evolution\scripts\ga_train_generic.py --xml "mujoco/evolution/models/boston_dynamics_spot/scene.xml" --generations 30 --pop 20
-.venv-mujoco\Scripts\python mujoco\evolution\scripts\play_generic.py --xml "mujoco/evolution/models/boston_dynamics_spot/scene.xml"
-```
-
-Both trainers take `--generations --pop --workers --max-steps --mutation-rate --mutation-scale --seed`; the generic one adds `--xml --action-scale --fall-penalty`. The `play_*` scripts take `--episodes 0` (loop forever), `--speed`, and `--headless`.
-
-One caveat: the folder is literally named `mujoco/`, which shadows the pip package. The scripts work around it by appending the repo root to `sys.path` instead of prepending it - any new code under `mujoco/` has to import the same way.
 
 ---
 
@@ -217,7 +188,7 @@ Free tier heads-up: it sleeps after ~15 min idle (~1 min cold start), and there'
 | Piece | Why |
 | --- | --- |
 | **Pymunk** | 2D rigid body physics - fast, no GPU needed |
-| **MuJoCo** (optional) | 3D physics for the `mujoco/` track: articulated legs, contacts, quaternions. Same GA, same brain |
+| **MuJoCo MJX + Brax** (Colab GPU track) | Standalone 3D RL quickstart (`mjx/`, `notebooks/colab_mjx.ipynb`) running parallel rollouts on GPU without blocking CPU 2D installs |
 | **NumPy** | The brain is 324 weights: two matmuls + `tanh`, plus crossover/mutation on plain arrays. No deep learning framework needed |
 | **Flask + SSE** | Real-time browser streaming without WebSockets |
 | **Python multiprocessing** | Parallel rollout evaluation across CPU cores |
@@ -253,23 +224,18 @@ src/
   evolution.py     - Population class, crossover, mutation, rollout dispatch
   model.py         - CreatureBrain (15→16→4 tanh network, or 23→16→8 with knees)
   terrain.py       - Course builders (legacy, fixed, seeded random)
-  gym_env.py       - Gymnasium wrapper (Evolution1-Quadruped-v0)
-  rl/              - Optional PPO baseline: envs, tanh policy, CreatureBrain export, trainer
+  gym_env.py       - Gymnasium wrapper (Evolution1-Quadruped-v0, optional [gym] extra)
   research/        - Seeded experiments: optimizers, evaluation, stats, figures
 data/models/       - Saved checkpoints (best_model.npz, top_0..4.npz)
 data/logs/         - history.csv (tracked, drives the chart); evolution.log (local only)
 web/templates/     - Dashboard HTML
 web/static/replays/ - Recorded episodes the dashboard plays back (scripts/record_replay.py)
 experiments/       - Experiment configs and pre-registered hypotheses
-notebooks/         - playground.ipynb (Colab or local)
+notebooks/         - playground.ipynb, colab_optimizers.ipynb, colab_mjx.ipynb
+mjx/               - Standalone 3D MuJoCo MJX quickstart (README.md, smoke.py)
 scripts/           - record_replay.py, run_experiment.py, analyze.py, plot_logs.py, ...
 docs/              - Study guide (LEARNING.md), strategy, plans, research notes, media
 tests/             - pytest suite
-mujoco/evolution/
-  scripts/         - MuJoCo dog env, generic MJCF env, GA trainers, viewer scripts
-  models/          - smoke.xml (the dog), Berkeley Humanoid, Boston Dynamics Spot, saved .npz brains
-  results/         - MuJoCo training histories
-  c/               - headless C port (ga_train.exe, play_best.exe) + build.ps1
 docs/evolving-virtual-creatures/ - Sims-paper track: roadmap, per-step docs, knees-changes.md
 docs/blog/         - Blog drafts and images
 docs/log/          - Session logs
@@ -287,28 +253,20 @@ Dockerfile, compose.yaml - Container build (Render) and local docker compose
 | v2 - Multi-core + web dashboard | Done | Parallel rollouts, SSE browser streaming, Docker |
 | v3 - Procedural terrain | In progress | Continuously linked slope segments with progressive difficulty |
 | Sims-paper track (knees, contact sensors, multi-course scoring, ...) | In progress | see docs/evolving-virtual-creatures/README.md |
-| MuJoCo 3D track | In progress | Same GA on MuJoCo: the dog, any Menagerie MJCF, and a C port |
+| MuJoCo MJX 3D track | Active | Standalone GPU Colab quickstart (`mjx/`, `notebooks/colab_mjx.ipynb`) |
 | v4 - Horse + rider | Planned | Extended morphology, rider balance constraints |
 | v5 - Vision | Planned | Directional sensors for the rider |
 | v6 - Multi-agent battles | Planned | Competitive co-evolution, combat physics |
 
 ---
 
-## Why not just use RL?
+## Why not just use CPU RL?
 
-Standard RL (PPO, SAC, etc.) works but it's overkill for this problem and hides what's actually happening. With a genetic algorithm you can watch the exact population structure evolve, inspect individual genomes, and run the whole thing on laptop CPUs with no framework overhead.
+Standard RL (PPO, SAC, etc.) works, and we previously built a CPU Stable-Baselines3 PPO comparison harness (`ppo-baseline` branch / `archive/ppo-baseline` tag). Running 15M steps of CPU Pymunk + PyTorch took ~6+ hours per seed on free 2-vCPU Colab, so the CPU PPO track is archived in git history rather than kept on the active branch.
 
-That claim is testable, so there is now an optional PPO baseline to test it against. `pip install -e .[rl]` adds Stable-Baselines3 and runs PPO on the same 15→16→4 tanh brain, the same reward, the same train distribution and the same 15M-step budget. The trained policy exports back into `CreatureBrain` weights, so both methods are scored by the same held-out evaluation, robustness and gait code:
+On the active branch, the 2D core focuses on zero-overhead NumPy evolutionary optimizers on CPU laptops, while 3D RL experiments move to [`notebooks/colab_mjx.ipynb`](notebooks/colab_mjx.ipynb) where MuJoCo MJX + Brax compile thousands of parallel quadrupeds onto a single Colab GPU.
 
-```bash
-pip install -e .[rl]
-python scripts/run_experiment.py experiments/exp6_ppo.json --workers 5
-python scripts/analyze.py results/exp6_ppo
-```
-
-`results/exp6_ppo/REPORT.md` then reports GA vs PPO with the same IQM/CI/Holm machinery as every other experiment (H12/H13 in `experiments/HYPOTHESES.md`).
-
-The network is deliberately tiny (324 params). It's enough to solve the gait. Adding layers right now would just slow down the evolutionary search without making the walking better - the bottleneck is the fitness landscape, not model capacity.
+The 2D network is deliberately tiny (324 params without knees, 520 with knees) — enough to study the gait and fitness landscape directly with zero deep-learning framework overhead.
 
 ---
 

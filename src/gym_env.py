@@ -56,7 +56,7 @@ class QuadrupedGymEnv(gym.Env):
         truncated = bool(self.env.truncated)
         terminated = bool(done and not truncated)
         info = {"distance": float(self.env.score_x - 400.0), "fallen": bool(fallen),
-                "steps": self.t}
+                "energy": float(np.abs(action).sum()), "steps": self.t}
         return state, float(reward), terminated, truncated, info
 
 

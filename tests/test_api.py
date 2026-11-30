@@ -86,3 +86,49 @@ def test_live_sim_disabled_in_demo_mode(client, monkeypatch):
     monkeypatch.setitem(app_module.training_state, "training_enabled", False)
     assert client.get("/api/stream/sim").status_code == 403
     assert client.get("/api/random").status_code == 403
+
+
+def test_run_training_loop_updates_and_resets_state(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(app_module.training_state, "total_generations", 1)
+    monkeypatch.setitem(app_module.training_state, "population_size", 2)
+    monkeypatch.setitem(app_module.training_state, "workers", 1)
+    monkeypatch.setitem(app_module.training_state, "is_training", True)
+    monkeypatch.setitem(app_module.training_state, "paused", False)
+    monkeypatch.setitem(app_module.training_state, "error", None)
+
+    app_module.run_training_loop()
+
+    assert app_module.training_state["current_generation"] == 1
+    assert isinstance(app_module.training_state["best_fitness"], float)
+    assert app_module.training_state["is_training"] is False
+    assert app_module.training_state["paused"] is False
+    assert app_module.training_state["error"] is None
+
+
+def test_run_training_loop_captures_error_and_cleans_up(monkeypatch):
+    def _boom(**kwargs):
+        raise RuntimeError("injected loop failure")
+
+    monkeypatch.setattr(app_module, "train_generations", _boom)
+    monkeypatch.setitem(app_module.training_state, "is_training", True)
+    monkeypatch.setitem(app_module.training_state, "paused", True)
+    monkeypatch.setitem(app_module.training_state, "error", None)
+
+    app_module.run_training_loop()
+
+    assert app_module.training_state["is_training"] is False
+    assert app_module.training_state["paused"] is False
+    assert "injected loop failure" in app_module.training_state["error"]
+
+
+def test_training_start_rejects_stopping_thread(client, monkeypatch):
+    class _AliveThread:
+        def is_alive(self):
+            return True
+
+    monkeypatch.setitem(app_module.training_state, "training_enabled", True)
+    monkeypatch.setitem(app_module.training_state, "is_training", False)
+    monkeypatch.setattr(app_module, "training_thread", _AliveThread())
+    response = client.post("/api/training/start", json={"generations": 1, "pop_size": 2})
+    assert response.status_code == 409
