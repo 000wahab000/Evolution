@@ -8,7 +8,7 @@ This directory holds the standalone 3D GPU reinforcement-learning track for Evol
 ## Quickstart (Google Colab GPU)
 
 1. Open [`notebooks/colab_mjx.ipynb`](../notebooks/colab_mjx.ipynb) in Google Colab and switch runtime to **GPU (T4 / L4)**.
-2. Run the setup cell (`MUJOCO_GL=egl`, `pip install playground==0.2.0 mujoco mujoco-mjx brax`).
+2. Run the setup cell (`MUJOCO_GL=egl`, `pip install "jax[cuda12]==0.9.2" "flax<0.12.7" "playground==0.2.0" mujoco mujoco-mjx brax mediapy`).
 3. Start with `SMOKE_ONLY = True` (`2_000_000` timesteps) to verify throughput, then set `SMOKE_ONLY = False` for full `Go1JoystickFlatTerrain` training.
 
 ## Local CPU Sanity Check
